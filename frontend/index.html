@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NutriLens OCR Tester</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drag-active { border-color: #3b82f6; background-color: #eff6ff; }
+        .spinner {
+            border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%;
+            width: 24px; height: 24px; animation: spin 1s linear infinite; display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+    <div class="container mx-auto p-6 max-w-6xl">
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-gray-900">NutriLens OCR Tester</h1>
+            <p class="text-gray-600">Analyze nutrition labels and verify claims</p>
+        </header>
+
+        <!-- Upload Zones -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <!-- Ingredients Upload -->
+            <div id="ingredients-zone" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400 transition-colors relative bg-white">
+                <input type="file" id="ingredients-input" class="hidden" accept="image/*">
+                <div id="ingredients-placeholder">
+                    <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <p class="mt-2 text-sm text-gray-600">Drop <span class="font-semibold">Ingredients Label</span> here<br>or click to upload</p>
+                </div>
+                <div id="ingredients-preview" class="hidden flex flex-col items-center">
+                    <img id="img-ingredients" class="max-h-64 object-contain mb-2 rounded shadow-sm" />
+                    <span id="ingredients-info" class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded"></span>
+                </div>
+            </div>
+
+            <!-- Nutrition Upload -->
+            <div id="nutrition-zone" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400 transition-colors relative bg-white">
+                <input type="file" id="nutrition-input" class="hidden" accept="image/*">
+                <div id="nutrition-placeholder">
+                    <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <p class="mt-2 text-sm text-gray-600">Drop <span class="font-semibold">Nutrition Facts</span> here<br>or click to upload</p>
+                </div>
+                <div id="nutrition-preview" class="hidden flex flex-col items-center">
+                    <img id="img-nutrition" class="max-h-64 object-contain mb-2 rounded shadow-sm" />
+                    <span id="nutrition-info" class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Claims Input -->
+        <div class="mb-8 bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+            <label for="claims-input" class="block text-sm font-medium text-gray-700 mb-2">Product Claims (comma separated)</label>
+            <div class="flex gap-4">
+                <input type="text" id="claims-input" placeholder="Low fat, High protein, No preservatives, Gluten free" class="flex-1 rounded-md border-gray-300 shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500">
+                <button id="analyze-btn" disabled class="bg-blue-600 text-white px-6 py-3 rounded-md font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2">
+                    <span id="btn-text">Analyze</span>
+                    <span id="btn-spinner" class="spinner hidden"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Results Panel -->
+        <div id="results-panel" class="hidden space-y-8">
+            
+            <!-- Section 1: Confidence -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase mb-2">Ingredients Confidence</h3>
+                    <div class="flex items-center gap-3">
+                        <div class="flex-1 bg-gray-200 rounded-full h-4 overflow-hidden">
+                            <div id="conf-bar-ing" class="bg-green-500 h-full rounded-full" style="width: 0%"></div>
+                        </div>
+                        <span id="conf-val-ing" class="font-bold text-gray-700">0%</span>
+                    </div>
+                    <p id="method-ing" class="text-xs text-gray-500 mt-2">Best method: -</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase mb-2">Nutrition Confidence</h3>
+                    <div class="flex items-center gap-3">
+                        <div class="flex-1 bg-gray-200 rounded-full h-4 overflow-hidden">
+                            <div id="conf-bar-nut" class="bg-blue-500 h-full rounded-full" style="width: 0%"></div>
+                        </div>
+                        <span id="conf-val-nut" class="font-bold text-gray-700">0%</span>
+                    </div>
+                    <p id="method-nut" class="text-xs text-gray-500 mt-2">Best method: -</p>
+                </div>
+            </div>
+
+            <!-- Section 2: Extracted Ingredients -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold text-gray-800">Ingredients</h2>
+                    <span id="ing-meta" class="text-sm text-gray-500"></span>
+                </div>
+                <div id="ingredients-list" class="prose max-w-none text-gray-700"></div>
+                <div id="allergens-summary" class="mt-4 pt-4 border-t border-gray-100"></div>
+            </div>
+
+            <!-- Section 3: Nutrition Facts -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <h2 class="text-xl font-bold text-gray-800 mb-4">Nutrition Facts</h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Field</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="nutrition-table" class="bg-white divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+                <div id="nutrition-footer" class="mt-4 text-right text-sm text-gray-500"></div>
+            </div>
+
+            <!-- Section 4: Claims Verification -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">Claims Verification</h2>
+                    <div class="text-center">
+                        <span class="block text-xs text-gray-500 uppercase">Accuracy Score</span>
+                        <span id="claims-score" class="text-3xl font-bold text-blue-600">0/0</span>
+                    </div>
+                </div>
+                <div id="claims-list" class="space-y-4"></div>
+            </div>
+
+            <!-- Section 5: Debug Panel -->
+            <div class="border border-gray-200 rounded-lg">
+                <button id="debug-toggle" class="w-full text-left px-6 py-3 bg-gray-50 text-gray-600 font-medium hover:bg-gray-100 rounded-t-lg focus:outline-none flex justify-between items-center">
+                    <span>Debug Information</span>
+                    <svg class="w-5 h-5 transform transition-transform" id="debug-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </button>
+                <div id="debug-content" class="hidden p-6 space-y-6">
+                    <div>
+                        <h3 class="font-bold mb-2">Processing Time</h3>
+                        <p id="proc-time" class="text-mono text-sm"></p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <h3 class="font-bold mb-2">Raw Ingredients Text</h3>
+                            <textarea id="raw-ing-text" class="w-full h-32 text-xs font-mono p-2 border rounded" readonly></textarea>
+                        </div>
+                        <div>
+                            <h3 class="font-bold mb-2">Raw Nutrition Text</h3>
+                            <textarea id="raw-nut-text" class="w-full h-32 text-xs font-mono p-2 border rounded" readonly></textarea>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="font-bold mb-2">Global Attempts</h3>
+                        <div id="attempts-log" class="text-xs font-mono bg-gray-50 p-2 rounded max-h-60 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const ingredientsZone = document.getElementById('ingredients-zone');
+        const nutritionZone = document.getElementById('nutrition-zone');
+        const ingredientsInput = document.getElementById('ingredients-input');
+        const nutritionInput = document.getElementById('nutrition-input');
+        const analyzeBtn = document.getElementById('analyze-btn');
+        const claimsInput = document.getElementById('claims-input');
+        const resultsPanel = document.getElementById('results-panel');
+
+        let ingredientsFile = null;
+        let nutritionFile = null;
+
+        // Setup Drag & Drop
+        function setupZone(zone, input, type) {
+            zone.addEventListener('click', () => input.click());
+            input.addEventListener('change', (e) => handleFile(e.target.files[0], type));
+            zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag-active'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-active'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-active');
+                handleFile(e.dataTransfer.files[0], type);
+            });
+        }
+
+        setupZone(ingredientsZone, ingredientsInput, 'ingredients');
+        setupZone(nutritionZone, nutritionInput, 'nutrition');
+
+        function handleFile(file, type) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const imgId = type === 'ingredients' ? 'img-ingredients' : 'img-nutrition';
+                const infoId = type === 'ingredients' ? 'ingredients-info' : 'nutrition-info';
+                const previewId = type === 'ingredients' ? 'ingredients-preview' : 'nutrition-preview';
+                const placeholderId = type === 'ingredients' ? 'ingredients-placeholder' : 'nutrition-placeholder';
+                
+                document.getElementById(imgId).src = e.target.result;
+                document.getElementById(infoId).textContent = `${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+                document.getElementById(placeholderId).classList.add('hidden');
+                document.getElementById(previewId).classList.remove('hidden');
+                document.getElementById(type + '-zone').style.borderColor = '#d1d5db'; // Reset border color
+
+                if (type === 'ingredients') ingredientsFile = file;
+                else nutritionFile = file;
+
+                checkAnalyzeButton();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function checkAnalyzeButton() {
+            analyzeBtn.disabled = !(ingredientsFile || nutritionFile);
+        }
+
+        analyzeBtn.addEventListener('click', async () => {
+            if (!ingredientsFile && !nutritionFile) return;
+
+            // UI Loading State
+            analyzeBtn.disabled = true;
+            document.getElementById('btn-text').textContent = 'Analyzing...';
+            document.getElementById('btn-spinner').classList.remove('hidden');
+            resultsPanel.classList.add('hidden');
+
+            const formData = new FormData();
+            if (ingredientsFile) formData.append('ingredients_image', ingredientsFile);
+            if (nutritionFile) formData.append('nutrition_image', nutritionFile);
+            formData.append('claims', claimsInput.value);
+
+            try {
+                const response = await fetch('http://localhost:8100/api/scan/full', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                renderResults(data);
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Analysis failed. Ensure server is running on port 8100.');
+            } finally {
+                analyzeBtn.disabled = false;
+                document.getElementById('btn-text').textContent = 'Analyze';
+                document.getElementById('btn-spinner').classList.add('hidden');
+            }
+        });
+
+        function renderResults(data) {
+            resultsPanel.classList.remove('hidden');
+
+            // 1. Confidence
+            if (data.ingredients && data.ingredients.ocr) {
+                const conf = Math.round(data.ingredients.ocr.best_confidence || 0);
+                document.getElementById('conf-bar-ing').style.width = `${conf}%`;
+                document.getElementById('conf-val-ing').textContent = `${conf}%`;
+                document.getElementById('method-ing').textContent = `Best method: ${data.ingredients.ocr.best_variation} / ${data.ingredients.ocr.best_config}`;
+                
+                // Border color based on quality
+                const qual = data.ingredients.quality ? data.ingredients.quality.score : 0;
+                ingredientsZone.style.borderColor = qual > 70 ? '#22c55e' : (qual > 50 ? '#eab308' : '#ef4444');
+            }
+            if (data.nutrition && data.nutrition.ocr) {
+                const conf = Math.round(data.nutrition.ocr.best_confidence || 0);
+                document.getElementById('conf-bar-nut').style.width = `${conf}%`;
+                document.getElementById('conf-val-nut').textContent = `${conf}%`;
+                document.getElementById('method-nut').textContent = `Best method: ${data.nutrition.ocr.best_variation} / ${data.nutrition.ocr.best_config}`;
+                
+                const qual = data.nutrition.quality ? data.nutrition.quality.score : 0;
+                nutritionZone.style.borderColor = qual > 70 ? '#22c55e' : (qual > 50 ? '#eab308' : '#ef4444');
+            }
+
+            // 2. Ingredients
+            const ingList = document.getElementById('ingredients-list');
+            ingList.innerHTML = '';
+            if (data.ingredients && data.ingredients.parsed && data.ingredients.parsed.ingredients) {
+                const list = document.createElement('ol');
+                list.className = 'list-decimal pl-5 space-y-1';
+                data.ingredients.parsed.ingredients.forEach(ing => {
+                    const li = document.createElement('li');
+                    li.textContent = ing;
+                    // Highlight allergens if any (this logic assumes backend returns simple list, we can enhance if needed)
+                    // For now, just listing them. Check allergens list.
+                    list.appendChild(li);
+                });
+                ingList.appendChild(list);
+                
+                const allergens = data.ingredients.parsed.allergens_detected || [];
+                document.getElementById('allergens-summary').innerHTML = allergens.length > 0 
+                    ? `<span class="font-bold text-orange-600">⚠️ Allergens Detected:</span> ${allergens.map(a => `<span class="bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded ml-1">${a}</span>`).join('')}`
+                    : '<span class="text-green-600 font-bold">✅ No common allergens detected</span>';
+                
+                document.getElementById('ing-meta').textContent = `${data.ingredients.parsed.count} ingredients found | Section detected: ${data.ingredients.parsed.has_ingredients_section ? 'Yes' : 'No'}`;
+            } else {
+                ingList.textContent = 'No ingredients detected.';
+            }
+
+            // 3. Nutrition
+            const nutTable = document.getElementById('nutrition-table');
+            nutTable.innerHTML = '';
+            let fieldsFound = 0;
+            const fields = [
+                ['Serving Size', 'serving_size'], ['Calories', 'calories'], ['Total Fat', 'total_fat'],
+                ['Saturated Fat', 'saturated_fat'], ['Trans Fat', 'trans_fat'], ['Cholesterol', 'cholesterol'],
+                ['Sodium', 'sodium'], ['Total Carbohydrate', 'total_carbohydrate'], ['Dietary Fiber', 'dietary_fiber'],
+                ['Total Sugars', 'total_sugars'], ['Protein', 'protein']
+            ];
+
+            if (data.nutrition && data.nutrition.parsed) {
+                fields.forEach(([label, key]) => {
+                    const val = data.nutrition.parsed[key];
+                    const tr = document.createElement('tr');
+                    if (val === null || val === undefined) tr.className = 'text-gray-400 italic';
+                    else fieldsFound++;
+                    
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${label}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">${val !== null ? val : 'Not found'}</td>
+                    `;
+                    nutTable.appendChild(tr);
+                });
+                document.getElementById('nutrition-footer').textContent = `${fieldsFound} / 11 fields extracted (${Math.round(fieldsFound/11*100)}%)`;
+            }
+
+            // 4. Claims
+            const claimsList = document.getElementById('claims-list');
+            claimsList.innerHTML = '';
+            if (data.claims_verification && data.claims_verification.summary) {
+                document.getElementById('claims-score').textContent = `${data.claims_verification.summary.accuracy_score}%`;
+                
+                (data.claims_verification.verifications || []).forEach(ver => {
+                    const div = document.createElement('div');
+                    div.className = 'border rounded p-4 relative overflow-hidden';
+                    
+                    let badgeClass = 'bg-gray-100 text-gray-800';
+                    let icon = '❓';
+                    if (ver.status === 'CORRECT') { badgeClass = 'bg-green-100 text-green-800'; icon = '✅'; }
+                    else if (ver.status === 'INCORRECT') { badgeClass = 'bg-red-100 text-red-800'; icon = '❌'; }
+                    else if (ver.status === 'MISLEADING') { badgeClass = 'bg-yellow-100 text-yellow-800'; icon = '⚠️'; }
+
+                    div.innerHTML = `
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="font-bold text-lg capitalize">${ver.claim}</h4>
+                            <span class="px-2 py-1 rounded text-xs font-bold ${badgeClass}">${icon} ${ver.status}</span>
+                        </div>
+                        <p class="text-sm text-gray-600 mb-2">${ver.reasoning}</p>
+                        ${ver.suggestion ? `<p class="text-xs text-blue-600">💡 ${ver.suggestion}</p>` : ''}
+                    `;
+                    claimsList.appendChild(div);
+                });
+            } else {
+                claimsList.textContent = 'No claims analyzed.';
+            }
+
+            // 5. Debug
+            const totalTime = (data.ingredients?.processing_time_ms || 0) + (data.nutrition?.processing_time_ms || 0);
+            document.getElementById('proc-time').textContent = `${totalTime} ms`;
+            document.getElementById('raw-ing-text').value = data.ingredients?.ocr?.best_text || '';
+            document.getElementById('raw-nut-text').value = data.nutrition?.ocr?.best_text || '';
+            
+            // Populate attempts log if available
+            const attemptsDiv = document.getElementById('attempts-log');
+            if (data.ingredients?.ocr?.all_attempts) {
+                 attemptsDiv.innerHTML = data.ingredients.ocr.all_attempts.map(a => `ING: ${a.variation} (Conf: ${Math.round(a.confidence)})`).join('<br>');
+            }
+        }
+
+        // Toggle Debug
+        document.getElementById('debug-toggle').addEventListener('click', () => {
+            document.getElementById('debug-content').classList.toggle('hidden');
+            document.getElementById('debug-arrow').classList.toggle('rotate-180');
+        });
+    </script>
+</body>
+</html>
